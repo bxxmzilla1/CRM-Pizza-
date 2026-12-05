@@ -1,30 +1,26 @@
 "use client";
 
 import { useState, useTransition } from "react";
-import { undoCouponRedemption } from "../../actions";
+import { requestCouponUndo } from "../../actions";
 
-export function UndoRedeemButton({ couponId, code }: { couponId: number; code: string }) {
+export function RequestUndoButton({ couponId, code }: { couponId: number; code: string }) {
   const [open, setOpen] = useState(false);
-  const [password, setPassword] = useState("");
+  const [reason, setReason] = useState("");
   const [error, setError] = useState("");
   const [pending, startTransition] = useTransition();
 
   const close = () => {
     setOpen(false);
-    setPassword("");
+    setReason("");
     setError("");
   };
 
   function submit(e: React.FormEvent) {
     e.preventDefault();
     startTransition(async () => {
-      const res = await undoCouponRedemption(couponId, password);
-      if (res.error) {
-        setError(res.error);
-        setPassword("");
-      } else {
-        close();
-      }
+      const res = await requestCouponUndo(couponId, reason);
+      if (res.error) setError(res.error);
+      else close();
     });
   }
 
@@ -38,23 +34,22 @@ export function UndoRedeemButton({ couponId, code }: { couponId: number; code: s
           <form
             onSubmit={submit}
             onClick={(e) => e.stopPropagation()}
-            className="w-full max-w-xs rounded-3xl bg-white p-5 shadow-2xl"
+            className="w-full max-w-sm rounded-3xl bg-white p-5 shadow-2xl"
             role="dialog"
-            aria-label="Undo redemption"
+            aria-label="Request undo"
           >
-            <h2 className="text-lg font-bold text-brand-ink">Undo redemption?</h2>
+            <h2 className="text-lg font-bold text-brand-ink">Ask the owner to undo?</h2>
             <p className="mt-1 text-sm text-muted">
-              Coupon <span className="font-mono font-bold tracking-widest text-brand-ink">{code}</span> will become usable
-              again. Enter the undo password to continue.
+              Coupon <span className="font-mono font-bold tracking-widest text-brand-ink">{code}</span> stays redeemed
+              until the owner approves the request in the Owner section.
             </p>
-            <input
-              type="password"
-              value={password}
-              onChange={(e) => setPassword(e.target.value)}
-              placeholder="Undo password"
-              aria-label="Undo password"
-              className="input mt-4"
-              autoComplete="off"
+            <textarea
+              value={reason}
+              onChange={(e) => setReason(e.target.value)}
+              placeholder="Reason (optional), e.g. scanned by mistake"
+              aria-label="Reason"
+              className="input mt-4 min-h-20 resize-none"
+              maxLength={300}
               autoFocus
             />
             {error && <p className="mt-2 text-sm font-medium text-brand">{error}</p>}
@@ -62,8 +57,8 @@ export function UndoRedeemButton({ couponId, code }: { couponId: number; code: s
               <button type="button" className="btn-ghost flex-1" onClick={close}>
                 Cancel
               </button>
-              <button className="btn-primary flex-1" disabled={pending || !password}>
-                {pending ? "Checking..." : "Undo"}
+              <button className="btn-primary flex-1" disabled={pending}>
+                {pending ? "Sending..." : "Send request"}
               </button>
             </div>
           </form>

@@ -5,7 +5,7 @@ import { formatPhone } from "@/lib/phone";
 import { couponLink } from "@/lib/url";
 import { deleteCoupon, markCouponRedeemed } from "../../actions";
 import { CouponScanner } from "./CouponScanner";
-import { UndoRedeemButton } from "./UndoRedeemButton";
+import { RequestUndoButton } from "./RequestUndoButton";
 
 export const metadata = { title: "Coupons" };
 
@@ -18,6 +18,7 @@ type Row = {
   created_at: Date;
   expires_at: Date | null;
   redeemed_at: Date | null;
+  undo_pending: boolean;
 };
 
 const FILTERS = [
@@ -55,7 +56,8 @@ export default async function CouponsPage({
 
   const [rows, [stats]] = await Promise.all([
     sql<Row[]>`
-      select c.id, c.code, c.name, l.phone, c.offer, c.created_at, c.expires_at, c.redeemed_at
+      select c.id, c.code, c.name, l.phone, c.offer, c.created_at, c.expires_at, c.redeemed_at,
+             exists (select 1 from undo_requests u where u.coupon_id = c.id and u.status = 'pending') as undo_pending
       from coupons c left join leads l on l.id = c.lead_id
       where true ${search} ${statusFilter}
       order by c.created_at desc
@@ -169,7 +171,13 @@ export default async function CouponsPage({
                       <span className="rounded-full bg-neutral-200 px-3 py-1 text-xs font-semibold text-neutral-700">
                         Redeemed {formatDateTime(c.redeemed_at)}
                       </span>
-                      <UndoRedeemButton couponId={c.id} code={c.code} />
+                      {c.undo_pending ? (
+                        <span className="rounded-full bg-amber-100 px-3 py-1 text-xs font-semibold text-amber-800">
+                          Undo requested
+                        </span>
+                      ) : (
+                        <RequestUndoButton couponId={c.id} code={c.code} />
+                      )}
                     </>
                   ) : (
                     <>

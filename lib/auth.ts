@@ -1,14 +1,20 @@
 export const SESSION_COOKIE = "admin_session";
 export const SESSION_MAX_AGE = 60 * 60 * 24 * 7;
+export const OWNER_COOKIE = "owner_session";
+export const OWNER_MAX_AGE = 60 * 60 * 12;
+
+type Scope = "admin" | "owner";
 
 const encoder = new TextEncoder();
 
-function secret() {
-  return process.env.SESSION_SECRET || process.env.ADMIN_PASSWORD || "";
+function secret(scope: Scope) {
+  const base = process.env.SESSION_SECRET || process.env.ADMIN_PASSWORD || "";
+  // Staff may know ADMIN_PASSWORD, so owner sessions are also keyed on OWNER_PASSWORD.
+  return scope === "owner" ? `${base}|owner|${process.env.OWNER_PASSWORD ?? ""}` : base;
 }
 
-async function hmacKey() {
-  return crypto.subtle.importKey("raw", encoder.encode(secret()), { name: "HMAC", hash: "SHA-256" }, false, [
+async function hmacKey(scope: Scope) {
+  return crypto.subtle.importKey("raw", encoder.encode(secret(scope)), { name: "HMAC", hash: "SHA-256" }, false, [
     "sign",
     "verify",
   ]);
@@ -27,18 +33,22 @@ export function adminConfigured() {
   return Boolean(process.env.ADMIN_PASSWORD);
 }
 
-export async function createSessionToken() {
-  const expires = Math.floor(Date.now() / 1000) + SESSION_MAX_AGE;
-  const signature = await crypto.subtle.sign("HMAC", await hmacKey(), encoder.encode(`admin.${expires}`));
+export function ownerConfigured() {
+  return Boolean(process.env.OWNER_PASSWORD);
+}
+
+export async function createSessionToken(scope: Scope = "admin") {
+  const expires = Math.floor(Date.now() / 1000) + (scope === "owner" ? OWNER_MAX_AGE : SESSION_MAX_AGE);
+  const signature = await crypto.subtle.sign("HMAC", await hmacKey(scope), encoder.encode(`${scope}.${expires}`));
   return `${expires}.${toHex(signature)}`;
 }
 
-export async function verifySessionToken(token: string | undefined) {
-  if (!token || !adminConfigured()) return false;
+export async function verifySessionToken(token: string | undefined, scope: Scope = "admin") {
+  if (!token || !adminConfigured() || (scope === "owner" && !ownerConfigured())) return false;
   const [expires, signature] = token.split(".");
   const bytes = signature ? fromHex(signature) : null;
   if (!bytes || !/^\d+$/.test(expires) || Number(expires) < Date.now() / 1000) return false;
-  return crypto.subtle.verify("HMAC", await hmacKey(), bytes, encoder.encode(`admin.${expires}`));
+  return crypto.subtle.verify("HMAC", await hmacKey(scope), bytes, encoder.encode(`${scope}.${expires}`));
 }
 
 export async function checkPassword(input: string, expected = process.env.ADMIN_PASSWORD) {

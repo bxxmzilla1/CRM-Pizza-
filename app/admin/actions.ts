@@ -3,8 +3,17 @@
 import { revalidatePath } from "next/cache";
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
-import { formatDateTime, requireAdmin } from "@/lib/admin";
-import { adminConfigured, checkPassword, createSessionToken, SESSION_COOKIE, SESSION_MAX_AGE } from "@/lib/auth";
+import { formatDateTime, ownerUnlocked, requireAdmin } from "@/lib/admin";
+import {
+  adminConfigured,
+  checkPassword,
+  createSessionToken,
+  OWNER_COOKIE,
+  OWNER_MAX_AGE,
+  ownerConfigured,
+  SESSION_COOKIE,
+  SESSION_MAX_AGE,
+} from "@/lib/auth";
 import { buildLeadMessage, normalizeCode } from "@/lib/coupons";
 import { db } from "@/lib/db";
 import { formatPhone, normalizePhone } from "@/lib/phone";
@@ -33,7 +42,9 @@ export async function login(_prev: FormState, formData: FormData): Promise<FormS
 }
 
 export async function logout() {
-  (await cookies()).delete(SESSION_COOKIE);
+  const jar = await cookies();
+  jar.delete(SESSION_COOKIE);
+  jar.delete({ name: OWNER_COOKIE, path: "/admin" });
   redirect("/admin/login");
 }
 
@@ -210,14 +221,58 @@ export async function markCouponRedeemed(couponId: number) {
   revalidatePath("/admin/coupons");
 }
 
-export async function undoCouponRedemption(couponId: number, password: string): Promise<{ error?: string }> {
+export async function requestCouponUndo(couponId: number, reason: string): Promise<{ error?: string }> {
   await requireAdmin();
-  if (!process.env.UNDO_PASSWORD) return { error: "Undo is locked. Add UNDO_PASSWORD in Vercel to enable it." };
-  if (!(await checkPassword(password, process.env.UNDO_PASSWORD))) return { error: "Wrong password." };
+  const sql = await db();
+  const [coupon] = await sql<{ redeemed_at: Date | null }[]>`select redeemed_at from coupons where id = ${Number(couponId)}`;
+  if (!coupon) return { error: "That coupon no longer exists." };
+  if (!coupon.redeemed_at) return { error: "That coupon isn't redeemed." };
+
+  await sql`
+    insert into undo_requests (coupon_id, reason) values (${Number(couponId)}, ${reason.trim().slice(0, 300)})
+    on conflict (coupon_id) where status = 'pending' do nothing
+  `;
+  revalidatePath("/admin", "layout");
+  return {};
+}
+
+export async function unlockOwner(_prev: FormState, formData: FormData): Promise<FormState> {
+  await requireAdmin();
+  if (!ownerConfigured()) return { error: "OWNER_PASSWORD is not set in Vercel yet." };
+  if (!(await checkPassword(String(formData.get("password") ?? ""), process.env.OWNER_PASSWORD))) {
+    await new Promise((resolve) => setTimeout(resolve, 800));
+    return { error: "Incorrect owner password." };
+  }
+
+  (await cookies()).set(OWNER_COOKIE, await createSessionToken("owner"), {
+    httpOnly: true,
+    secure: process.env.NODE_ENV === "production",
+    sameSite: "lax",
+    path: "/admin",
+    maxAge: OWNER_MAX_AGE,
+  });
+  redirect("/admin/owner");
+}
+
+export async function lockOwner() {
+  (await cookies()).delete({ name: OWNER_COOKIE, path: "/admin" });
+  redirect("/admin/owner");
+}
+
+export async function decideUndoRequest(requestId: number, approve: boolean): Promise<{ error?: string }> {
+  await requireAdmin();
+  if (!(await ownerUnlocked())) return { error: "Unlock the Owner section first." };
 
   const sql = await db();
-  await sql`update coupons set redeemed_at = null where id = ${Number(couponId)}`;
-  revalidatePath("/admin/coupons");
+  await sql.begin(async (tx) => {
+    const [request] = await tx<{ coupon_id: number }[]>`
+      update undo_requests set status = ${approve ? "approved" : "declined"}, decided_at = now()
+      where id = ${Number(requestId)} and status = 'pending'
+      returning coupon_id
+    `;
+    if (request && approve) await tx`update coupons set redeemed_at = null where id = ${request.coupon_id}`;
+  });
+  revalidatePath("/admin", "layout");
   return {};
 }
 

@@ -51,12 +51,23 @@ const SCHEMA = [
     data bytea not null,
     updated_at timestamptz not null default now()
   )`,
+  `create table if not exists undo_requests (
+    id integer generated always as identity primary key,
+    coupon_id integer not null references coupons(id) on delete cascade,
+    reason text not null default '',
+    status text not null default 'pending' check (status in ('pending', 'approved', 'declined')),
+    requested_at timestamptz not null default now(),
+    decided_at timestamptz
+  )`,
+  `create unique index if not exists undo_requests_one_pending_idx on undo_requests (coupon_id) where status = 'pending'`,
+  `create index if not exists undo_requests_requested_idx on undo_requests (requested_at desc)`,
   // Blocks Supabase's public Data API from reading these tables; the app connects as the owner.
   `alter table leads enable row level security`,
   `alter table sms_messages enable row level security`,
   `alter table settings enable row level security`,
   `alter table coupons enable row level security`,
   `alter table assets enable row level security`,
+  `alter table undo_requests enable row level security`,
 ];
 
 const globalForDb = globalThis as unknown as {
@@ -103,7 +114,8 @@ async function migrate(sql: Sql) {
        and to_regclass('public.sms_messages') is not null
        and to_regclass('public.settings') is not null
        and to_regclass('public.coupons') is not null
-       and to_regclass('public.assets') is not null as ready
+       and to_regclass('public.assets') is not null
+       and to_regclass('public.undo_requests') is not null as ready
   `;
   if (ready) return;
 

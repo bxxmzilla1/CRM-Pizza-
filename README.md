@@ -34,7 +34,7 @@ git push -u origin main
 | --- | --- | --- |
 | `DATABASE_URL` | Yes (unless using the integration) | Supabase transaction pooler URI |
 | `ADMIN_PASSWORD` | Yes | a strong password |
-| `UNDO_PASSWORD` | To undo redeemed coupons | a different password, e.g. for managers only |
+| `OWNER_PASSWORD` | For the Owner section | a different password that only the owner knows |
 | `SESSION_SECRET` | Recommended | output of `openssl rand -hex 32` |
 | `TWILIO_ACCOUNT_SID` | For SMS | `ACxxxxxxxx...` |
 | `TWILIO_AUTH_TOKEN` | For SMS | from the Twilio console |

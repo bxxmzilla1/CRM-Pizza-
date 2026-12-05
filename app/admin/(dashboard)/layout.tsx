@@ -1,13 +1,18 @@
 import Link from "next/link";
 import { BrandLogo } from "@/components/BrandLogo";
 import { requireAdmin } from "@/lib/admin";
+import { db } from "@/lib/db";
 import { getSettings } from "@/lib/settings";
 import { logout } from "../actions";
 import { AdminNav } from "./AdminNav";
 
 export default async function AdminLayout({ children }: { children: React.ReactNode }) {
   await requireAdmin();
-  const settings = await getSettings();
+  const sql = await db();
+  const [settings, [{ pending }]] = await Promise.all([
+    getSettings(),
+    sql<{ pending: number }[]>`select count(*)::int as pending from undo_requests where status = 'pending'`,
+  ]);
 
   return (
     <div className="min-h-dvh">
@@ -20,7 +25,7 @@ export default async function AdminLayout({ children }: { children: React.ReactN
               <BrandLogo name={settings.businessName} logoUrl={settings.logoUrl} compact />
             </span>
           </Link>
-          <AdminNav />
+          <AdminNav pendingUndos={pending} />
           <div className="ml-auto flex shrink-0 items-center gap-2">
             <Link href="/" target="_blank" className="btn-ghost hidden lg:inline-flex">
               View landing page
