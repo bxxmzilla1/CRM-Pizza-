@@ -4,6 +4,7 @@ import { useActionState, useState } from "react";
 import type { Settings } from "@/lib/settings";
 import { renderTemplate, smsSegments, TEMPLATE_VARIABLES, templateVars } from "@/lib/template";
 import { sendTestSms, updateSettings, type FormState } from "../../actions";
+import { LogoUpload } from "./LogoUpload";
 
 export function SettingsForm({ settings, couponPreview }: { settings: Settings; couponPreview: string }) {
   const [state, action, pending] = useActionState(updateSettings, undefined);
@@ -56,12 +57,7 @@ export function SettingsForm({ settings, couponPreview }: { settings: Settings; 
               required
             />
           </div>
-          <div>
-            <label htmlFor="logoUrl" className="label">
-              Logo image URL <span className="font-normal text-muted">(optional)</span>
-            </label>
-            <input id="logoUrl" name="logoUrl" className="input" placeholder="https://..." defaultValue={settings.logoUrl} />
-          </div>
+          <LogoUpload name="logoUrl" initialUrl={settings.logoUrl} />
         </div>
         <div>
           <label htmlFor="headline" className="label">

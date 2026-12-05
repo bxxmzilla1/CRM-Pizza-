@@ -45,11 +45,18 @@ const SCHEMA = [
   )`,
   `create index if not exists coupons_lead_idx on coupons (lead_id, created_at desc)`,
   `create index if not exists coupons_created_idx on coupons (created_at desc)`,
+  `create table if not exists assets (
+    name text primary key,
+    content_type text not null,
+    data bytea not null,
+    updated_at timestamptz not null default now()
+  )`,
   // Blocks Supabase's public Data API from reading these tables; the app connects as the owner.
   `alter table leads enable row level security`,
   `alter table sms_messages enable row level security`,
   `alter table settings enable row level security`,
   `alter table coupons enable row level security`,
+  `alter table assets enable row level security`,
 ];
 
 const globalForDb = globalThis as unknown as {
@@ -95,7 +102,8 @@ async function migrate(sql: Sql) {
     select to_regclass('public.leads') is not null
        and to_regclass('public.sms_messages') is not null
        and to_regclass('public.settings') is not null
-       and to_regclass('public.coupons') is not null as ready
+       and to_regclass('public.coupons') is not null
+       and to_regclass('public.assets') is not null as ready
   `;
   if (ready) return;
 

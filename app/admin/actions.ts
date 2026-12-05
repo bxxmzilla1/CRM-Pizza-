@@ -150,6 +150,46 @@ export async function updateSettings(_prev: FormState, formData: FormData): Prom
   return { ok: true, message: "Settings saved." };
 }
 
+const LOGO_TYPES = new Set(["image/png", "image/jpeg", "image/webp", "image/gif"]);
+const LOGO_MAX_BYTES = 2 * 1024 * 1024;
+
+export async function uploadLogo(formData: FormData): Promise<{ url?: string; error?: string }> {
+  await requireAdmin();
+  const file = formData.get("logo");
+  if (!(file instanceof File) || file.size === 0) return { error: "Choose an image to upload." };
+  if (!LOGO_TYPES.has(file.type)) return { error: "Logo must be a PNG, JPG, WebP or GIF image." };
+  if (file.size > LOGO_MAX_BYTES) return { error: "Logo must be under 2 MB." };
+
+  const data = Buffer.from(await file.arrayBuffer());
+  const url = `/logo?v=${Date.now().toString(36)}`;
+  const sql = await db();
+  await sql.begin(async (tx) => {
+    await tx`
+      insert into assets (name, content_type, data) values ('logo', ${file.type}, ${data})
+      on conflict (name) do update set content_type = excluded.content_type, data = excluded.data, updated_at = now()
+    `;
+    await tx`
+      insert into settings (key, value) values ('logo_url', ${url})
+      on conflict (key) do update set value = excluded.value
+    `;
+  });
+  revalidatePath("/", "layout");
+  return { url };
+}
+
+export async function removeLogo() {
+  await requireAdmin();
+  const sql = await db();
+  await sql.begin(async (tx) => {
+    await tx`delete from assets where name = 'logo'`;
+    await tx`
+      insert into settings (key, value) values ('logo_url', '')
+      on conflict (key) do update set value = excluded.value
+    `;
+  });
+  revalidatePath("/", "layout");
+}
+
 export async function sendTestSms(_prev: FormState, formData: FormData): Promise<FormState> {
   await requireAdmin();
   if (!twilioConfigured()) return { error: "Twilio is not configured. Add the TWILIO_* environment variables." };
