@@ -76,6 +76,14 @@ function getSql(): Sql {
 }
 
 async function migrate(sql: Sql) {
+  // The app may connect as a least-privilege role that can't run DDL, so skip it when the schema already exists.
+  const [{ ready }] = await sql<{ ready: boolean }[]>`
+    select to_regclass('public.leads') is not null
+       and to_regclass('public.sms_messages') is not null
+       and to_regclass('public.settings') is not null as ready
+  `;
+  if (ready) return;
+
   await sql.begin(async (tx) => {
     await tx`select pg_advisory_xact_lock(724153001)`;
     for (const statement of SCHEMA) await tx.unsafe(statement);
