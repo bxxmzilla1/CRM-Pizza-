@@ -1,0 +1,53 @@
+@import "tailwindcss";
+
+@theme {
+  --color-brand: #e3000f;
+  --color-brand-dark: #b8000c;
+  --color-brand-ink: #7a0c12;
+  --color-brand-soft: #fdecee;
+  --color-surface: #f6f6f6;
+  --color-line: #e6e6e6;
+  --color-ink: #222222;
+  --color-muted: #5f5f5f;
+  --font-sans: var(--font-poppins), ui-sans-serif, system-ui, sans-serif;
+}
+
+html {
+  -webkit-tap-highlight-color: transparent;
+}
+
+body {
+  @apply bg-surface text-ink antialiased;
+}
+
+@layer components {
+  .input {
+    @apply w-full rounded-xl border border-line bg-white px-4 py-3 text-base text-ink placeholder:text-neutral-400 outline-none transition focus:border-brand focus:ring-4 focus:ring-brand/15 disabled:opacity-60;
+  }
+
+  .btn-primary,
+  .btn-outline,
+  .btn-ghost {
+    @apply inline-flex cursor-pointer items-center justify-center gap-2 rounded-full px-5 py-2.5 text-sm font-semibold transition disabled:cursor-not-allowed disabled:opacity-50;
+  }
+
+  .btn-primary {
+    @apply bg-brand text-white hover:bg-brand-dark active:scale-[0.98];
+  }
+
+  .btn-outline {
+    @apply border border-brand bg-white text-brand hover:bg-brand-soft;
+  }
+
+  .btn-ghost {
+    @apply text-muted hover:bg-neutral-100 hover:text-ink;
+  }
+
+  .card {
+    @apply rounded-xl border border-line bg-white;
+  }
+
+  .label {
+    @apply mb-1.5 block text-sm font-medium text-ink;
+  }
+}

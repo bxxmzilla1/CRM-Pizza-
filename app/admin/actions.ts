@@ -1,0 +1,155 @@
+"use server";
+
+import { revalidatePath } from "next/cache";
+import { cookies } from "next/headers";
+import { redirect } from "next/navigation";
+import { formatDateTime, requireAdmin } from "@/lib/admin";
+import { adminConfigured, checkPassword, createSessionToken, SESSION_COOKIE, SESSION_MAX_AGE } from "@/lib/auth";
+import { db } from "@/lib/db";
+import { normalizePhone } from "@/lib/phone";
+import { getSettings, saveSettings, type Settings } from "@/lib/settings";
+import { sendAndLog } from "@/lib/sms";
+import { renderTemplate, templateVars } from "@/lib/template";
+import { twilioConfigured } from "@/lib/twilio";
+
+export type FormState = { ok?: boolean; error?: string; message?: string } | undefined;
+
+export async function login(_prev: FormState, formData: FormData): Promise<FormState> {
+  if (!adminConfigured()) return { error: "ADMIN_PASSWORD is not set on the server." };
+
+  if (!(await checkPassword(String(formData.get("password") ?? "")))) {
+    await new Promise((resolve) => setTimeout(resolve, 800));
+    return { error: "Incorrect password." };
+  }
+
+  (await cookies()).set(SESSION_COOKIE, await createSessionToken(), {
+    httpOnly: true,
+    secure: process.env.NODE_ENV === "production",
+    sameSite: "lax",
+    path: "/",
+    maxAge: SESSION_MAX_AGE,
+  });
+  redirect("/admin");
+}
+
+export async function logout() {
+  (await cookies()).delete(SESSION_COOKIE);
+  redirect("/admin/login");
+}
+
+export type SendSmsResult = { sent: number; failed: number; skipped: number; error?: string };
+
+export async function sendSmsToLeads(leadIds: number[], message: string): Promise<SendSmsResult> {
+  await requireAdmin();
+  const ids = [...new Set(leadIds.map(Number).filter(Number.isInteger))].slice(0, 1000);
+  const text = message.trim();
+
+  if (!ids.length) return { sent: 0, failed: 0, skipped: 0, error: "Select at least one lead." };
+  if (!text) return { sent: 0, failed: 0, skipped: 0, error: "Message can't be empty." };
+  if (text.length > 1600) return { sent: 0, failed: 0, skipped: 0, error: "Message is too long (1600 max)." };
+  if (!twilioConfigured()) return { sent: 0, failed: 0, skipped: 0, error: "Twilio is not configured." };
+
+  const sql = await db();
+  const settings = await getSettings();
+  const leads = await sql<{ id: number; name: string; phone: string; opted_out: boolean }[]>`
+    select id, name, phone, opted_out from leads where id in ${sql(ids)}
+  `;
+
+  const queue = leads.filter((lead) => !lead.opted_out);
+  const result: SendSmsResult = { sent: 0, failed: 0, skipped: leads.length - queue.length };
+
+  async function worker() {
+    for (let lead = queue.shift(); lead; lead = queue.shift()) {
+      const body = renderTemplate(text, templateVars(lead, settings));
+      const res = await sendAndLog({ leadId: lead.id, to: lead.phone, body, kind: "manual" });
+      if (res.ok) result.sent++;
+      else {
+        result.failed++;
+        result.error ??= res.error;
+      }
+    }
+  }
+  await Promise.all(Array.from({ length: 5 }, worker));
+
+  revalidatePath("/admin");
+  return result;
+}
+
+export async function deleteLeads(leadIds: number[]) {
+  await requireAdmin();
+  const ids = leadIds.map(Number).filter(Number.isInteger);
+  if (!ids.length) return;
+  const sql = await db();
+  await sql`delete from leads where id in ${sql(ids)}`;
+  revalidatePath("/admin");
+}
+
+export async function setLeadOptOut(leadId: number, optedOut: boolean) {
+  await requireAdmin();
+  const sql = await db();
+  await sql`update leads set opted_out = ${optedOut} where id = ${Number(leadId)}`;
+  revalidatePath("/admin");
+}
+
+export type HistoryItem = { id: number; body: string; kind: string; status: string; error: string | null; at: string };
+
+export async function getLeadHistory(leadId: number): Promise<HistoryItem[]> {
+  await requireAdmin();
+  const sql = await db();
+  const rows = await sql<{ id: number; body: string; kind: string; status: string; error: string | null; created_at: Date }[]>`
+    select id, body, kind, status, error, created_at
+    from sms_messages where lead_id = ${Number(leadId)}
+    order by created_at desc limit 100
+  `;
+  return rows.map((r) => ({ ...r, at: formatDateTime(r.created_at) }));
+}
+
+function isHttpUrl(value: string) {
+  try {
+    const url = new URL(value);
+    return url.protocol === "https:" || url.protocol === "http:";
+  } catch {
+    return false;
+  }
+}
+
+export async function updateSettings(_prev: FormState, formData: FormData): Promise<FormState> {
+  await requireAdmin();
+  const field = (key: string, max = 500) => String(formData.get(key) ?? "").trim().slice(0, max);
+
+  const next: Settings = {
+    businessName: field("businessName", 80),
+    logoUrl: field("logoUrl"),
+    reviewUrl: field("reviewUrl"),
+    headline: field("headline", 120),
+    subheadline: field("subheadline", 400),
+    buttonText: field("buttonText", 40),
+    autoSmsEnabled: formData.get("autoSmsEnabled") === "on",
+    autoSmsTemplate: field("autoSmsTemplate", 1600),
+  };
+
+  if (!next.businessName) return { error: "Business name is required." };
+  if (!next.headline || !next.buttonText) return { error: "Headline and button text are required." };
+  if (next.reviewUrl && !isHttpUrl(next.reviewUrl)) return { error: "Review link must start with https://" };
+  if (next.logoUrl && !isHttpUrl(next.logoUrl) && !next.logoUrl.startsWith("/")) {
+    return { error: "Logo URL must start with https://" };
+  }
+  if (next.autoSmsEnabled && !next.autoSmsTemplate) return { error: "Auto SMS message can't be empty." };
+
+  await saveSettings(next);
+  revalidatePath("/", "layout");
+  return { ok: true, message: "Settings saved." };
+}
+
+export async function sendTestSms(_prev: FormState, formData: FormData): Promise<FormState> {
+  await requireAdmin();
+  if (!twilioConfigured()) return { error: "Twilio is not configured. Add the TWILIO_* environment variables." };
+
+  const phone = normalizePhone(String(formData.get("phone") ?? ""), process.env.DEFAULT_COUNTRY_CODE || "1");
+  if (!phone) return { error: "Enter a valid phone number." };
+
+  const settings = await getSettings();
+  const body = renderTemplate(settings.autoSmsTemplate, templateVars({ name: "Test Customer" }, settings));
+  const res = await sendAndLog({ leadId: null, to: phone, body, kind: "test" });
+  return res.ok ? { ok: true, message: `Test SMS sent to ${phone}.` } : { error: res.error };
+}
