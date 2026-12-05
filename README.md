@@ -23,11 +23,16 @@ git push -u origin main
 ### 2. Import into Vercel
 
 1. In [Vercel](https://vercel.com/new), import the GitHub repository. The defaults are fine.
-2. Before (or right after) the first deploy, open the project's **Storage** tab and add a **Neon** (or **Supabase**) Postgres database. This sets `DATABASE_URL` / `POSTGRES_URL` automatically. Tables are created on the first request.
-3. In **Settings > Environment Variables**, add:
+2. Connect your Supabase database (contacts and SMS history are stored there). Either:
+   - **Manually:** in Supabase open your project > **Connect** > **Transaction pooler**, copy the URI, replace `[YOUR-PASSWORD]` with your database password, and save it in Vercel as `DATABASE_URL`; or
+   - **Integration:** in Vercel open **Storage** > **Connect Database** > **Supabase**. This sets `POSTGRES_URL` automatically.
+
+   The `leads`, `sms_messages` and `settings` tables are created automatically on the first request, with Row Level Security enabled so they aren't readable through Supabase's public API.
+3. In Vercel go to **Settings > Environment Variables** and add the variables below. `ADMIN_PASSWORD` is the password you type at `/admin`; to change it later, edit it there and redeploy.
 
 | Variable | Required | Example |
 | --- | --- | --- |
+| `DATABASE_URL` | Yes (unless using the integration) | Supabase transaction pooler URI |
 | `ADMIN_PASSWORD` | Yes | a strong password |
 | `SESSION_SECRET` | Recommended | output of `openssl rand -hex 32` |
 | `TWILIO_ACCOUNT_SID` | For SMS | `ACxxxxxxxx...` |
@@ -44,7 +49,7 @@ git push -u origin main
 
 4. Redeploy so the variables take effect, then open `https://your-app.vercel.app/admin`.
 
-If you use Supabase, use the **Transaction pooler** connection string (port 6543) as `DATABASE_URL`.
+You can view your contacts directly in Supabase too, under **Table Editor > leads**.
 
 ### 3. Configure in the admin
 

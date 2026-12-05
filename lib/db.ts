@@ -47,11 +47,25 @@ export function databaseConfigured() {
   return Boolean(process.env.DATABASE_URL || process.env.POSTGRES_URL);
 }
 
+// postgres.js forwards unknown URL params (e.g. Supabase's `supa=base-pooler.x`) to the server, which rejects them.
+const URL_PARAMS_TO_KEEP = new Set(["sslmode", "application_name", "connect_timeout"]);
+
+function connectionUrl() {
+  const raw = process.env.DATABASE_URL || process.env.POSTGRES_URL;
+  if (!raw) throw new Error("DATABASE_URL is not set");
+  const url = new URL(raw);
+  for (const key of [...url.searchParams.keys()]) {
+    if (!URL_PARAMS_TO_KEEP.has(key)) url.searchParams.delete(key);
+  }
+  if (!url.searchParams.has("sslmode") && /supabase\.(co|com)$/.test(url.hostname)) {
+    url.searchParams.set("sslmode", "require");
+  }
+  return url.toString();
+}
+
 function getSql(): Sql {
   if (!globalForDb.__sql) {
-    const url = process.env.DATABASE_URL || process.env.POSTGRES_URL;
-    if (!url) throw new Error("DATABASE_URL is not set");
-    globalForDb.__sql = postgres(url, {
+    globalForDb.__sql = postgres(connectionUrl(), {
       prepare: false,
       max: 5,
       idle_timeout: 20,
