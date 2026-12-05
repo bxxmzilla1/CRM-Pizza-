@@ -5,9 +5,9 @@ import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { formatDateTime, requireAdmin } from "@/lib/admin";
 import { adminConfigured, checkPassword, createSessionToken, SESSION_COOKIE, SESSION_MAX_AGE } from "@/lib/auth";
-import { buildLeadMessage } from "@/lib/coupons";
+import { buildLeadMessage, normalizeCode } from "@/lib/coupons";
 import { db } from "@/lib/db";
-import { normalizePhone } from "@/lib/phone";
+import { formatPhone, normalizePhone } from "@/lib/phone";
 import { getSettings, saveSettings, type Settings } from "@/lib/settings";
 import { sendAndLog } from "@/lib/sms";
 import { twilioConfigured } from "@/lib/twilio";
@@ -211,6 +211,60 @@ export async function setCouponRedeemed(couponId: number, redeemed: boolean) {
     where id = ${Number(couponId)}
   `;
   revalidatePath("/admin/coupons");
+}
+
+export type ScannedCoupon = {
+  code: string;
+  name: string;
+  phone: string | null;
+  offer: string;
+  status: "valid" | "redeemed" | "expired";
+  expiresAt: string;
+  redeemedAt: string;
+};
+
+export async function lookupCoupon(input: string): Promise<{ coupon?: ScannedCoupon; error?: string }> {
+  await requireAdmin();
+  const code = normalizeCode(input);
+  if (!code) return { error: "That isn't a coupon code." };
+
+  const sql = await db();
+  const [row] = await sql<
+    { code: string; name: string; phone: string | null; offer: string; expires_at: Date | null; redeemed_at: Date | null }[]
+  >`
+    select c.code, c.name, l.phone, c.offer, c.expires_at, c.redeemed_at
+    from coupons c left join leads l on l.id = c.lead_id
+    where c.code = ${code}
+  `;
+  if (!row) return { error: `No coupon found with code ${code}.` };
+
+  const expired = row.expires_at !== null && row.expires_at < new Date();
+  return {
+    coupon: {
+      code: row.code,
+      name: row.name,
+      phone: row.phone ? formatPhone(row.phone) : null,
+      offer: row.offer,
+      status: row.redeemed_at ? "redeemed" : expired ? "expired" : "valid",
+      expiresAt: formatDateTime(row.expires_at),
+      redeemedAt: formatDateTime(row.redeemed_at),
+    },
+  };
+}
+
+/** Redeems a coupon only if nobody else has, so two staff scanning at once can't both use it. */
+export async function redeemCouponByCode(input: string): Promise<{ redeemedAt?: string; error?: string }> {
+  await requireAdmin();
+  const sql = await db();
+  const [row] = await sql<{ redeemed_at: Date }[]>`
+    update coupons set redeemed_at = now()
+    where code = ${normalizeCode(input)} and redeemed_at is null
+    returning redeemed_at
+  `;
+  if (!row) return { error: "This coupon was already redeemed." };
+  revalidatePath("/admin/coupons");
+  revalidatePath(`/c/${normalizeCode(input)}`);
+  return { redeemedAt: formatDateTime(row.redeemed_at) };
 }
 
 export async function deleteCoupon(couponId: number) {

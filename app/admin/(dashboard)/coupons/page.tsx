@@ -4,6 +4,7 @@ import { db } from "@/lib/db";
 import { formatPhone } from "@/lib/phone";
 import { couponLink } from "@/lib/url";
 import { deleteCoupon, setCouponRedeemed } from "../../actions";
+import { CouponScanner } from "./CouponScanner";
 
 export const metadata = { title: "Coupons" };
 
@@ -80,12 +81,15 @@ export default async function CouponsPage({
 
   return (
     <div className="space-y-5">
-      <div>
-        <h1 className="text-2xl font-bold text-brand-ink">Coupons</h1>
-        <p className="text-sm text-muted">
-          Add <code className="rounded bg-brand-soft px-1.5 py-0.5 text-brand">{"{coupon}"}</code> to any text message
-          to send each customer their own one-time coupon link.
-        </p>
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
+        <div>
+          <h1 className="text-2xl font-bold text-brand-ink">Coupons</h1>
+          <p className="text-sm text-muted">
+            Add <code className="rounded bg-brand-soft px-1.5 py-0.5 text-brand">{"{coupon}"}</code> to any text
+            message to send each customer their own one-time coupon link.
+          </p>
+        </div>
+        <CouponScanner />
       </div>
 
       <div className="grid grid-cols-3 gap-3">

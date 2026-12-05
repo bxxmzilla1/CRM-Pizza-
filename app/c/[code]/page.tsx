@@ -1,9 +1,11 @@
 import type { Metadata } from "next";
+import QRCode from "qrcode";
 import { BrandLogo } from "@/components/BrandLogo";
 import { formatDateTime } from "@/lib/admin";
 import { normalizeCode } from "@/lib/coupons";
 import { db } from "@/lib/db";
 import { getSettings } from "@/lib/settings";
+import { couponLink } from "@/lib/url";
 
 export const metadata: Metadata = {
   title: "Your coupon",
@@ -29,6 +31,15 @@ export default async function CouponPage({ params }: { params: Promise<{ code: s
 
   const expired = Boolean(coupon?.expires_at && coupon.expires_at < new Date());
   const status = !coupon ? "missing" : coupon.redeemed_at ? "redeemed" : expired ? "expired" : "valid";
+  const qrSvg =
+    coupon && status === "valid"
+      ? await QRCode.toString(couponLink(coupon.code), {
+          type: "svg",
+          margin: 0,
+          errorCorrectionLevel: "M",
+          color: { dark: "#1a0505", light: "#ffffff" },
+        })
+      : null;
 
   return (
     <main className="flex min-h-dvh flex-col items-center justify-center px-4 py-10">
@@ -54,6 +65,17 @@ export default async function CouponPage({ params }: { params: Promise<{ code: s
 
               <div className="relative mt-5">
                 <div className="rounded-2xl border-2 border-dashed border-brand/40 bg-brand-soft/60 px-4 py-4">
+                  {qrSvg && (
+                    <div className="mb-3 flex flex-col items-center">
+                      <div
+                        className="h-44 w-44 rounded-xl bg-white p-2 [&>svg]:h-full [&>svg]:w-full"
+                        role="img"
+                        aria-label={`QR code for coupon ${coupon.code}`}
+                        dangerouslySetInnerHTML={{ __html: qrSvg }}
+                      />
+                      <p className="mt-2 text-[11px] text-muted">Staff: scan to redeem</p>
+                    </div>
+                  )}
                   <p className="text-[11px] font-semibold uppercase tracking-[0.2em] text-muted">Coupon code</p>
                   <p
                     className={`mt-1 font-mono text-4xl font-bold tracking-[0.25em] ${
