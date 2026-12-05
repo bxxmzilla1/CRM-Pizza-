@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useEffect, useRef, useState, useTransition } from "react";
-import { renderTemplate, smsSegments, TEMPLATE_VARIABLES, templateVars } from "@/lib/template";
+import { renderTemplate, smsSegments, TEMPLATE_VARIABLES, templateUsesCoupon, templateVars } from "@/lib/template";
 import { deleteLeads, getLeadHistory, sendSmsToLeads, setLeadOptOut, type HistoryItem } from "../actions";
 
 export type LeadRow = {
@@ -18,6 +18,8 @@ export type LeadRow = {
   lastSms: { status: string; kind: string; error: string | null; at: string } | null;
 };
 
+type TemplateContext = { businessName: string; reviewUrl: string; couponPreview: string };
+
 type Props = {
   leads: LeadRow[];
   query: string;
@@ -25,7 +27,7 @@ type Props = {
   twilioReady: boolean;
   autoSmsEnabled: boolean;
   reviewConfigured: boolean;
-  templateContext: { businessName: string; reviewUrl: string };
+  templateContext: TemplateContext;
   defaultMessage: string;
 };
 
@@ -376,7 +378,7 @@ function ComposeModal({
 }: {
   recipients: LeadRow[];
   defaultMessage: string;
-  context: { businessName: string; reviewUrl: string };
+  context: TemplateContext;
   onClose: () => void;
   onSent: (text: string, error?: boolean) => void;
 }) {
@@ -386,7 +388,9 @@ function ComposeModal({
   const textarea = useRef<HTMLTextAreaElement>(null);
 
   const eligible = recipients.filter((r) => !r.optedOut);
-  const preview = eligible[0] ? renderTemplate(message, templateVars(eligible[0], context)) : message;
+  const preview = eligible[0]
+    ? renderTemplate(message, templateVars(eligible[0], context, context.couponPreview))
+    : message;
   const { segments, unicode } = smsSegments(preview);
 
   function insertVariable(name: string) {
@@ -449,6 +453,11 @@ function ComposeModal({
           </button>
         ))}
       </div>
+      {templateUsesCoupon(message) && (
+        <p className="mt-2 text-xs text-muted">
+          🎟️ Each customer gets their own one-time coupon link (an unused one is reused if they already have it).
+        </p>
+      )}
 
       <div className="mt-4 rounded-xl bg-surface p-3">
         <p className="mb-1 text-xs font-semibold uppercase tracking-wide text-muted">

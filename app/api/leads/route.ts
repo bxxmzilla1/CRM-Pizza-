@@ -1,9 +1,9 @@
 import { after, NextResponse } from "next/server";
+import { buildLeadMessage } from "@/lib/coupons";
 import { db } from "@/lib/db";
 import { normalizePhone } from "@/lib/phone";
 import { getSettings } from "@/lib/settings";
 import { sendAndLog } from "@/lib/sms";
-import { renderTemplate, templateVars } from "@/lib/template";
 import { twilioConfigured } from "@/lib/twilio";
 
 export const maxDuration = 30;
@@ -53,7 +53,7 @@ export async function POST(request: Request) {
           limit 1
         `;
         if (recent) return;
-        const message = renderTemplate(settings.autoSmsTemplate, templateVars(lead, settings));
+        const message = await buildLeadMessage(settings.autoSmsTemplate, lead, settings);
         await sendAndLog({ leadId: lead.id, to: lead.phone, body: message, kind: "auto" });
       });
     }

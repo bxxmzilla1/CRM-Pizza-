@@ -2,6 +2,7 @@ import { headers } from "next/headers";
 import { requireAdmin } from "@/lib/admin";
 import { getSettings } from "@/lib/settings";
 import { statusCallbackUrl, twilioConfigured, twilioSender } from "@/lib/twilio";
+import { couponLink } from "@/lib/url";
 import { SettingsForm, TestSmsForm } from "./SettingsForm";
 
 export const metadata = { title: "Settings" };
@@ -18,7 +19,7 @@ export default async function SettingsPage() {
       <h1 className="text-2xl font-bold text-brand-ink">Settings</h1>
 
       <div className="grid gap-6 lg:grid-cols-[1fr_320px]">
-        <SettingsForm settings={settings} />
+        <SettingsForm settings={settings} couponPreview={couponLink("K7M2QX")} />
 
         <aside className="space-y-4">
           <section className="card p-5">

@@ -5,13 +5,16 @@ import type { Settings } from "@/lib/settings";
 import { renderTemplate, smsSegments, TEMPLATE_VARIABLES, templateVars } from "@/lib/template";
 import { sendTestSms, updateSettings, type FormState } from "../../actions";
 
-export function SettingsForm({ settings }: { settings: Settings }) {
+export function SettingsForm({ settings, couponPreview }: { settings: Settings; couponPreview: string }) {
   const [state, action, pending] = useActionState(updateSettings, undefined);
   const [template, setTemplate] = useState(settings.autoSmsTemplate);
   const [reviewUrl, setReviewUrl] = useState(settings.reviewUrl);
   const [businessName, setBusinessName] = useState(settings.businessName);
 
-  const preview = renderTemplate(template, templateVars({ name: "Jamie Smith" }, { businessName, reviewUrl }));
+  const preview = renderTemplate(
+    template,
+    templateVars({ name: "Jamie Smith" }, { businessName, reviewUrl }, couponPreview),
+  );
   const { segments } = smsSegments(preview);
 
   return (
@@ -115,6 +118,60 @@ export function SettingsForm({ settings }: { settings: Settings }) {
           <p className="mt-2 text-xs text-muted">
             {preview.length} characters · {segments} segment{segments === 1 ? "" : "s"}
           </p>
+        </div>
+      </section>
+
+      <section className="card space-y-4 p-5">
+        <div>
+          <h2 className="font-semibold text-brand-ink">Coupons</h2>
+          <p className="text-sm text-muted">
+            Put <code className="rounded bg-brand-soft px-1.5 py-0.5 text-brand">{"{coupon}"}</code> in any text to
+            send a one-time coupon link. Changes apply to newly issued coupons.
+          </p>
+        </div>
+        <div className="grid gap-4 sm:grid-cols-[1fr_160px]">
+          <div>
+            <label htmlFor="couponOffer" className="label">
+              Offer
+            </label>
+            <input
+              id="couponOffer"
+              name="couponOffer"
+              className="input"
+              maxLength={80}
+              placeholder="10% OFF your next order"
+              defaultValue={settings.couponOffer}
+              required
+            />
+          </div>
+          <div>
+            <label htmlFor="couponValidDays" className="label">
+              Valid for (days)
+            </label>
+            <input
+              id="couponValidDays"
+              name="couponValidDays"
+              type="number"
+              min={0}
+              max={365}
+              className="input"
+              defaultValue={settings.couponValidDays}
+            />
+            <p className="mt-1 text-xs text-muted">0 = never expires</p>
+          </div>
+        </div>
+        <div>
+          <label htmlFor="couponTerms" className="label">
+            Fine print
+          </label>
+          <textarea
+            id="couponTerms"
+            name="couponTerms"
+            rows={2}
+            maxLength={300}
+            className="input"
+            defaultValue={settings.couponTerms}
+          />
         </div>
       </section>
 

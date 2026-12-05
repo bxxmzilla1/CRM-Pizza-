@@ -3,6 +3,7 @@ import { db } from "@/lib/db";
 import { formatPhone } from "@/lib/phone";
 import { getSettings } from "@/lib/settings";
 import { twilioConfigured } from "@/lib/twilio";
+import { couponLink } from "@/lib/url";
 import { LeadsDashboard, type LeadRow } from "./LeadsDashboard";
 
 export const maxDuration = 60;
@@ -84,7 +85,11 @@ export default async function AdminLeadsPage({ searchParams }: { searchParams: P
       twilioReady={twilioConfigured()}
       autoSmsEnabled={settings.autoSmsEnabled}
       reviewConfigured={Boolean(settings.reviewUrl)}
-      templateContext={{ businessName: settings.businessName, reviewUrl: settings.reviewUrl }}
+      templateContext={{
+        businessName: settings.businessName,
+        reviewUrl: settings.reviewUrl,
+        couponPreview: couponLink("K7M2QX"),
+      }}
       defaultMessage={settings.autoSmsTemplate}
     />
   );

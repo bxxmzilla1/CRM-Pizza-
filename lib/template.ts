@@ -1,23 +1,31 @@
-export const TEMPLATE_VARIABLES = ["first_name", "name", "business_name", "review_link"] as const;
+export const TEMPLATE_VARIABLES = ["first_name", "name", "business_name", "review_link", "coupon"] as const;
 
 export type TemplateVars = Record<(typeof TEMPLATE_VARIABLES)[number], string>;
+
+export function templateUsesCoupon(template: string) {
+  return /\{coupon\}/i.test(template);
+}
 
 export function templateVars(
   lead: { name: string },
   settings: { businessName: string; reviewUrl: string },
+  couponLink = "",
 ): TemplateVars {
   return {
     first_name: lead.name.trim().split(/\s+/)[0] ?? "",
     name: lead.name.trim(),
     business_name: settings.businessName,
     review_link: settings.reviewUrl,
+    coupon: couponLink,
   };
 }
 
+/** Replaces {variables} (case-insensitive, so {Coupon} works too). Unknown ones are left as-is. */
 export function renderTemplate(template: string, vars: TemplateVars) {
-  return template.replace(/\{(\w+)\}/g, (match, key: string) =>
-    key in vars ? vars[key as keyof TemplateVars] : match,
-  );
+  return template.replace(/\{(\w+)\}/g, (match, key: string) => {
+    const name = key.toLowerCase();
+    return name in vars ? vars[name as keyof TemplateVars] : match;
+  });
 }
 
 const GSM_7 =

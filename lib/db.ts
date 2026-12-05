@@ -32,10 +32,24 @@ const SCHEMA = [
     key text primary key,
     value text not null
   )`,
+  `create table if not exists coupons (
+    id integer generated always as identity primary key,
+    code text not null unique,
+    lead_id integer references leads(id) on delete cascade,
+    name text not null,
+    offer text not null,
+    terms text not null default '',
+    expires_at timestamptz,
+    redeemed_at timestamptz,
+    created_at timestamptz not null default now()
+  )`,
+  `create index if not exists coupons_lead_idx on coupons (lead_id, created_at desc)`,
+  `create index if not exists coupons_created_idx on coupons (created_at desc)`,
   // Blocks Supabase's public Data API from reading these tables; the app connects as the owner.
   `alter table leads enable row level security`,
   `alter table sms_messages enable row level security`,
   `alter table settings enable row level security`,
+  `alter table coupons enable row level security`,
 ];
 
 const globalForDb = globalThis as unknown as {
@@ -80,7 +94,8 @@ async function migrate(sql: Sql) {
   const [{ ready }] = await sql<{ ready: boolean }[]>`
     select to_regclass('public.leads') is not null
        and to_regclass('public.sms_messages') is not null
-       and to_regclass('public.settings') is not null as ready
+       and to_regclass('public.settings') is not null
+       and to_regclass('public.coupons') is not null as ready
   `;
   if (ready) return;
 

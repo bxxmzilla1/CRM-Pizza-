@@ -10,6 +10,9 @@ export type Settings = {
   buttonText: string;
   autoSmsEnabled: boolean;
   autoSmsTemplate: string;
+  couponOffer: string;
+  couponTerms: string;
+  couponValidDays: number;
 };
 
 const KEYS: Record<keyof Settings, string> = {
@@ -21,6 +24,9 @@ const KEYS: Record<keyof Settings, string> = {
   buttonText: "button_text",
   autoSmsEnabled: "auto_sms_enabled",
   autoSmsTemplate: "auto_sms_template",
+  couponOffer: "coupon_offer",
+  couponTerms: "coupon_terms",
+  couponValidDays: "coupon_valid_days",
 };
 
 export function defaultSettings(): Settings {
@@ -35,6 +41,9 @@ export function defaultSettings(): Settings {
     autoSmsEnabled: true,
     autoSmsTemplate:
       "Hi {first_name}, thanks for choosing {business_name}! If you haven't yet, we'd love your review: {review_link} Reply STOP to opt out.",
+    couponOffer: "10% OFF your next order",
+    couponTerms: "One-time use. Show this screen at the counter. Not valid with other offers.",
+    couponValidDays: 30,
   };
 }
 
@@ -48,6 +57,7 @@ export async function getSettings(): Promise<Settings> {
     const value = stored.get(key);
     if (value === undefined) continue;
     if (field === "autoSmsEnabled") settings.autoSmsEnabled = value === "true";
+    else if (field === "couponValidDays") settings.couponValidDays = Number(value) || 0;
     else settings[field] = value;
   }
   return settings;

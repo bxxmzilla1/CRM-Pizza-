@@ -5,11 +5,11 @@ import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { formatDateTime, requireAdmin } from "@/lib/admin";
 import { adminConfigured, checkPassword, createSessionToken, SESSION_COOKIE, SESSION_MAX_AGE } from "@/lib/auth";
+import { buildLeadMessage } from "@/lib/coupons";
 import { db } from "@/lib/db";
 import { normalizePhone } from "@/lib/phone";
 import { getSettings, saveSettings, type Settings } from "@/lib/settings";
 import { sendAndLog } from "@/lib/sms";
-import { renderTemplate, templateVars } from "@/lib/template";
 import { twilioConfigured } from "@/lib/twilio";
 
 export type FormState = { ok?: boolean; error?: string; message?: string } | undefined;
@@ -60,12 +60,17 @@ export async function sendSmsToLeads(leadIds: number[], message: string): Promis
 
   async function worker() {
     for (let lead = queue.shift(); lead; lead = queue.shift()) {
-      const body = renderTemplate(text, templateVars(lead, settings));
-      const res = await sendAndLog({ leadId: lead.id, to: lead.phone, body, kind: "manual" });
-      if (res.ok) result.sent++;
-      else {
+      try {
+        const body = await buildLeadMessage(text, lead, settings);
+        const res = await sendAndLog({ leadId: lead.id, to: lead.phone, body, kind: "manual" });
+        if (res.ok) result.sent++;
+        else {
+          result.failed++;
+          result.error ??= res.error;
+        }
+      } catch (err) {
         result.failed++;
-        result.error ??= res.error;
+        result.error ??= err instanceof Error ? err.message : "Failed to send";
       }
     }
   }
@@ -126,6 +131,9 @@ export async function updateSettings(_prev: FormState, formData: FormData): Prom
     buttonText: field("buttonText", 40),
     autoSmsEnabled: formData.get("autoSmsEnabled") === "on",
     autoSmsTemplate: field("autoSmsTemplate", 1600),
+    couponOffer: field("couponOffer", 80),
+    couponTerms: field("couponTerms", 300),
+    couponValidDays: Math.max(0, Math.min(365, Math.floor(Number(formData.get("couponValidDays")) || 0))),
   };
 
   if (!next.businessName) return { error: "Business name is required." };
@@ -135,6 +143,7 @@ export async function updateSettings(_prev: FormState, formData: FormData): Prom
     return { error: "Logo URL must start with https://" };
   }
   if (next.autoSmsEnabled && !next.autoSmsTemplate) return { error: "Auto SMS message can't be empty." };
+  if (!next.couponOffer) return { error: "Coupon offer can't be empty." };
 
   await saveSettings(next);
   revalidatePath("/", "layout");
@@ -149,7 +158,24 @@ export async function sendTestSms(_prev: FormState, formData: FormData): Promise
   if (!phone) return { error: "Enter a valid phone number." };
 
   const settings = await getSettings();
-  const body = renderTemplate(settings.autoSmsTemplate, templateVars({ name: "Test Customer" }, settings));
+  const body = await buildLeadMessage(settings.autoSmsTemplate, { id: null, name: "Test Customer" }, settings);
   const res = await sendAndLog({ leadId: null, to: phone, body, kind: "test" });
   return res.ok ? { ok: true, message: `Test SMS sent to ${phone}.` } : { error: res.error };
+}
+
+export async function setCouponRedeemed(couponId: number, redeemed: boolean) {
+  await requireAdmin();
+  const sql = await db();
+  await sql`
+    update coupons set redeemed_at = ${redeemed ? sql`now()` : null}
+    where id = ${Number(couponId)}
+  `;
+  revalidatePath("/admin/coupons");
+}
+
+export async function deleteCoupon(couponId: number) {
+  await requireAdmin();
+  const sql = await db();
+  await sql`delete from coupons where id = ${Number(couponId)}`;
+  revalidatePath("/admin/coupons");
 }
