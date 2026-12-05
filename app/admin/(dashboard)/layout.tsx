@@ -21,12 +21,12 @@ export default async function AdminLayout({ children }: { children: React.ReactN
             </span>
           </Link>
           <AdminNav />
-          <div className="ml-auto flex items-center gap-2">
-            <Link href="/" target="_blank" className="btn-ghost hidden md:inline-flex">
+          <div className="ml-auto flex shrink-0 items-center gap-2">
+            <Link href="/" target="_blank" className="btn-ghost hidden lg:inline-flex">
               View landing page
             </Link>
             <form action={logout}>
-              <button className="btn-outline px-4">Sign out</button>
+              <button className="btn-outline px-3 sm:px-4">Sign out</button>
             </form>
           </div>
         </div>

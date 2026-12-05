@@ -3,13 +3,27 @@ import { requireAdmin } from "@/lib/admin";
 import { getSettings } from "@/lib/settings";
 import { statusCallbackUrl, twilioConfigured, twilioSender } from "@/lib/twilio";
 import { couponLink } from "@/lib/url";
+import { getSavedConnectLink, getZernioKey, listInstagramAccounts, maskKey, ZernioError } from "@/lib/zernio";
+import { InstagramSettings } from "./InstagramSettings";
 import { SettingsForm, TestSmsForm } from "./SettingsForm";
 
 export const metadata = { title: "Settings" };
 
+async function loadInstagram() {
+  const apiKey = await getZernioKey();
+  if (!apiKey) return { maskedKey: null, accounts: [], accountsError: null, savedLink: null };
+  const savedLink = await getSavedConnectLink();
+  try {
+    return { maskedKey: maskKey(apiKey), accounts: await listInstagramAccounts(), accountsError: null, savedLink };
+  } catch (err) {
+    const accountsError = err instanceof ZernioError ? err.message : "Couldn't reach Zernio.";
+    return { maskedKey: maskKey(apiKey), accounts: [], accountsError, savedLink };
+  }
+}
+
 export default async function SettingsPage() {
   await requireAdmin();
-  const settings = await getSettings();
+  const [settings, instagram] = await Promise.all([getSettings(), loadInstagram()]);
   const h = await headers();
   const host = h.get("x-forwarded-host") ?? h.get("host");
   const landingUrl = `${h.get("x-forwarded-proto") ?? "https"}://${host}/`;
@@ -22,6 +36,8 @@ export default async function SettingsPage() {
         <SettingsForm settings={settings} couponPreview={couponLink("K7M2QX")} />
 
         <aside className="space-y-4">
+          <InstagramSettings {...instagram} />
+
           <section className="card p-5">
             <h2 className="font-semibold text-brand-ink">Your landing page</h2>
             <p className="mt-1 text-sm text-muted">Share this link or put it in a QR code on receipts and pizza boxes.</p>
