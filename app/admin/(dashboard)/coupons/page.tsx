@@ -3,8 +3,9 @@ import { formatDateTime, requireAdmin } from "@/lib/admin";
 import { db } from "@/lib/db";
 import { formatPhone } from "@/lib/phone";
 import { couponLink } from "@/lib/url";
-import { deleteCoupon, setCouponRedeemed } from "../../actions";
+import { deleteCoupon, markCouponRedeemed } from "../../actions";
 import { CouponScanner } from "./CouponScanner";
+import { UndoRedeemButton } from "./UndoRedeemButton";
 
 export const metadata = { title: "Coupons" };
 
@@ -168,9 +169,7 @@ export default async function CouponsPage({
                       <span className="rounded-full bg-neutral-200 px-3 py-1 text-xs font-semibold text-neutral-700">
                         Redeemed {formatDateTime(c.redeemed_at)}
                       </span>
-                      <form action={setCouponRedeemed.bind(null, c.id, false)}>
-                        <button className="btn-ghost px-3 py-1.5 text-xs">Undo</button>
-                      </form>
+                      <UndoRedeemButton couponId={c.id} code={c.code} />
                     </>
                   ) : (
                     <>
@@ -179,7 +178,7 @@ export default async function CouponsPage({
                           Expired
                         </span>
                       )}
-                      <form action={setCouponRedeemed.bind(null, c.id, true)}>
+                      <form action={markCouponRedeemed.bind(null, c.id)}>
                         <button className="btn-primary px-4 py-2">Mark redeemed</button>
                       </form>
                     </>

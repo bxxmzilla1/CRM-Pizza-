@@ -41,8 +41,7 @@ export async function verifySessionToken(token: string | undefined) {
   return crypto.subtle.verify("HMAC", await hmacKey(), bytes, encoder.encode(`admin.${expires}`));
 }
 
-export async function checkPassword(input: string) {
-  const expected = process.env.ADMIN_PASSWORD;
+export async function checkPassword(input: string, expected = process.env.ADMIN_PASSWORD) {
   if (!expected) return false;
   const [a, b] = await Promise.all([
     crypto.subtle.digest("SHA-256", encoder.encode(input)),

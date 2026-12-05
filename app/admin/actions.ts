@@ -203,14 +203,22 @@ export async function sendTestSms(_prev: FormState, formData: FormData): Promise
   return res.ok ? { ok: true, message: `Test SMS sent to ${phone}.` } : { error: res.error };
 }
 
-export async function setCouponRedeemed(couponId: number, redeemed: boolean) {
+export async function markCouponRedeemed(couponId: number) {
   await requireAdmin();
   const sql = await db();
-  await sql`
-    update coupons set redeemed_at = ${redeemed ? sql`now()` : null}
-    where id = ${Number(couponId)}
-  `;
+  await sql`update coupons set redeemed_at = now() where id = ${Number(couponId)} and redeemed_at is null`;
   revalidatePath("/admin/coupons");
+}
+
+export async function undoCouponRedemption(couponId: number, password: string): Promise<{ error?: string }> {
+  await requireAdmin();
+  if (!process.env.UNDO_PASSWORD) return { error: "Undo is locked. Add UNDO_PASSWORD in Vercel to enable it." };
+  if (!(await checkPassword(password, process.env.UNDO_PASSWORD))) return { error: "Wrong password." };
+
+  const sql = await db();
+  await sql`update coupons set redeemed_at = null where id = ${Number(couponId)}`;
+  revalidatePath("/admin/coupons");
+  return {};
 }
 
 export type ScannedCoupon = {
